@@ -74,8 +74,27 @@
 		};
 		var officeType = els.officeCode.value ? opts.getType() : null;
 		function changed() { if (opts.onChange) opts.onChange(); }
+		/* Курорт, който Еконт води като улица/квартал на град (Пампорово → Смолян): попълва улицата/квартала и показва бележка. */
+		var resortFill = null, resortNote = null;
+		function showResortNote(city) {
+			var row = els.city.closest('.form-row') || els.city.parentNode;
+			if (!resortNote && row) { resortNote = document.createElement('p'); resortNote.className = 'ks-resort-note'; row.parentNode.insertBefore(resortNote, row.nextSibling); }
+			if (!resortNote) return;
+			resortNote.hidden = !city;
+			resortNote.textContent = city && i18n.resortNote ? i18n.resortNote.replace('%1$s', city.resort.name).replace('%2$s', city.name) : '';
+		}
 		function setCity(city) {
 			els.cityId.value = city ? city.id : ''; els.postCode.value = city ? city.post_code : ''; if (city) els.city.value = city.name;
+			if (resortFill) {
+				if (els.street && resortFill.street && els.street.value === resortFill.street) els.street.value = '';
+				if (els.quarter && resortFill.quarter && els.quarter.value === resortFill.quarter) els.quarter.value = '';
+			}
+			resortFill = city && city.resort ? city.resort : null;
+			if (resortFill) {
+				if (els.street && resortFill.street) els.street.value = resortFill.street;
+				if (els.quarter && resortFill.quarter) els.quarter.value = resortFill.quarter;
+			}
+			showResortNote(resortFill ? city : null);
 			setOffice(null);
 		}
 		function setOffice(office) {
@@ -103,10 +122,10 @@
 		}
 		new Combo(els.city, {
 			i18n: i18n,
-			source: function (q) { return api('cities', { q: q }).then(function (cs) { return cs.map(function (c) { return { id: c.id, name: c.name, label: c.label, post_code: c.post_code, sub: c.post_code }; }); }); },
+			source: function (q) { return api('cities', { q: q }).then(function (cs) { return cs.map(function (c) { return { id: c.id, name: c.name, label: c.label, post_code: c.post_code, sub: c.post_code, resort: c.resort || null }; }); }); },
 			onPick: setCity
 		});
-		els.city.addEventListener('input', function () { els.cityId.value = ''; els.postCode.value = ''; setOffice(null); });
+		els.city.addEventListener('input', function () { els.cityId.value = ''; els.postCode.value = ''; showResortNote(null); setOffice(null); });
 
 		var officeCombo = new Combo(els.office, {
 			i18n: i18n, delay: 0, source: officeSource,

@@ -211,7 +211,19 @@ final class EcontNomenclature {
 			 ORDER BY (has_office + has_aps) DESC, CHAR_LENGTH(name) ASC, name ASC LIMIT %d",
 			$like, $like, $like, $limit
 		), ARRAY_A );
-		return array_map( [ $this, 'format_city' ], (array) $rows );
+		// Курорти, които Еконт води като улица/квартал на друг град (напр. Пампорово → Смолян): най-отгоре.
+		$resorts = [];
+		foreach ( EcontResorts::search( $q ) as $r ) {
+			$city = $this->get_city( (int) $r['city_id'] );
+			if ( ! $city ) {
+				continue;
+			}
+			$resorts[] = array_merge( $city, [
+				'label'  => sprintf( '%1$s (%2$s, %3$s)', $r['name'], $r['kind'], $city['name'] ),
+				'resort' => [ 'name' => $r['name'], 'street' => $r['street'] ?? '', 'quarter' => $r['quarter'] ?? '' ],
+			] );
+		}
+		return array_slice( array_merge( $resorts, array_map( [ $this, 'format_city' ], (array) $rows ) ), 0, $limit );
 	}
 
 	public function top_cities( int $limit = 10 ): array {

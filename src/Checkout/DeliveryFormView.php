@@ -46,6 +46,7 @@ final class DeliveryFormView {
 				'mapTitle'     => __( 'Офиси и Еконтомати', 'kanelov-shipping' ),
 				'noCoords'     => __( 'Няма офиси с координати за това населено място.', 'kanelov-shipping' ),
 				'terms'        => __( 'Приемете Общите условия, за да продължите.', 'kanelov-shipping' ),
+				'resortNote'   => __( '%1$s се води към %2$s в системата на Еконт. За доставка до адрес попълнете номер, а името на хотела или вилата напишете в бележката за куриера.', 'kanelov-shipping' ),
 			],
 		];
 	}
@@ -158,7 +159,7 @@ final class DeliveryFormView {
 			woocommerce_form_field( $f( 'entrance' ), [ 'type' => 'text', 'label' => __( 'Вход', 'kanelov-shipping' ), 'class' => [ 'ks-span-2' ] ], $saved->entrance );
 			woocommerce_form_field( $f( 'floor' ), [ 'type' => 'text', 'label' => __( 'Етаж', 'kanelov-shipping' ), 'class' => [ 'ks-span-2' ] ], $saved->floor );
 			woocommerce_form_field( $f( 'apartment' ), [ 'type' => 'text', 'label' => __( 'Апартамент', 'kanelov-shipping' ), 'class' => [ 'ks-span-2' ] ], $saved->apartment );
-			woocommerce_form_field( $f( 'note' ), [ 'type' => 'text', 'label' => __( 'Бележка за куриера', 'kanelov-shipping' ), 'class' => [ 'ks-span-6' ], 'placeholder' => __( 'Ориентир, звънец, фирма…', 'kanelov-shipping' ) ], $saved->note );
+			woocommerce_form_field( $f( 'note' ), [ 'type' => 'text', 'label' => __( 'Бележка за куриера', 'kanelov-shipping' ), 'class' => [ 'ks-span-6' ], 'placeholder' => __( 'Хотел, ориентир, звънец, фирма…', 'kanelov-shipping' ) ], $saved->note );
 			$settings = new EcontSettings();
 			if ( $with_type_select || $settings->holiday_choice_checkout() ) :
 				$day = $saved->delivery_day ?: $settings->holiday_delivery_day();
