@@ -382,6 +382,10 @@ final class OrderMetabox {
 					break;
 				}
 				$errors = $target->validate_delivery( $delivery );
+				// В админа адресът се уточнява докрай: иначе „запазено“, но товарителница не може да се създаде.
+				if ( ! $errors && $delivery->needs_review() ) {
+					$errors[] = __( 'Попълнете номер на улицата (или блок): Еконт не приема адрес без номер. Името на хотела остава в бележката.', 'kanelov-shipping' );
+				}
 				if ( $errors ) {
 					$view_id     = $target->id();
 					$this->draft = $delivery;

@@ -205,9 +205,9 @@ final class DeliveryFormView {
 		if ( $get( 'manual' ) === '1' ) {
 			return DeliveryData::from_array( [
 				'carrier'        => $carrier,
-				'type'           => DeliveryData::TYPE_DOOR,
+				'type'           => $type ?? DeliveryData::TYPE_DOOR, // видът, по който е сметната цената; проверката иска „до адрес“
 				'city_name'      => $get( 'city_name' ),
-				'manual_address' => mb_substr( $get( 'manual_address' ), 0, 250 ),
+				'manual_address' => mb_substr( trim( (string) preg_replace( '/\s+/u', ' ', sanitize_textarea_field( wp_unslash( (string) ( $req[ self::PREFIX . 'manual_address' ] ?? '' ) ) ) ) ), 0, 250 ),
 				'delivery_day'   => in_array( $get( 'delivery_day' ), [ 'workday', 'halfday' ], true ) ? $get( 'delivery_day' ) : '',
 			] );
 		}

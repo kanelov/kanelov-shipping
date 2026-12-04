@@ -423,7 +423,10 @@ final class ClassicCheckout {
 
 	/** Адрес за уточнение: бележка в поръчката (след записа ѝ, когато вече има номер). */
 	public function note_review( \WC_Order $order ): void {
-		if ( OrderMeta::get_delivery( $order )->needs_review() ) {
+		// При повторен опит за плащане WooCommerce ползва същата поръчка: бележката е само веднъж.
+		if ( OrderMeta::get_delivery( $order )->needs_review() && ! $order->get_meta( '_ks_review_noted' ) ) {
+			$order->update_meta_data( '_ks_review_noted', 1 );
+			$order->save_meta_data();
 			$order->add_order_note( __( 'Адресът е за уточнение (написан свободно или без номер на улица). Редактирайте доставката, преди да създадете товарителница.', 'kanelov-shipping' ) );
 		}
 	}

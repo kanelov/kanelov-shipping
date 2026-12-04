@@ -66,7 +66,8 @@
 			var url = new URL(opts.rest + path);
 			Object.keys(params || {}).forEach(function (k) { url.searchParams.set(k, params[k]); });
 			if (opts.sync) url.searchParams.set('s', opts.sync);
-			return fetch(url.toString(), { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : []; });
+			/* Грешка от сървъра не е „няма резултати“: иначе свободният адрес би се предложил и за съществуващи градове. */
+			return fetch(url.toString(), { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
 		}
 		var els = {
 			cityId: root.querySelector('.ks-city-id'), postCode: root.querySelector('.ks-post-code'), city: root.querySelector('.ks-city'),
@@ -109,9 +110,10 @@
 			if (on) { setCity(null); if (els.manualText) setTimeout(function () { els.manualText.focus(); }, 0); }
 			else changed();
 		}
-		if (els.manual && isManual() && !(opts.allowManual && opts.allowManual(true))) els.manual.value = '';
+		/* Стар флаг (localStorage) не скрива избрано от списъка населено място; сървърът рендерира city_id като "0". */
+		if (els.manual && isManual() && (!(opts.allowManual && opts.allowManual(true)) || Number(els.cityId.value) > 0)) els.manual.value = '';
 		var back = root.querySelector('.ks-manual-back');
-		if (back) back.addEventListener('click', function () { setManual(false); els.city.value = ''; els.city.focus(); });
+		if (back) back.addEventListener('click', function () { setManual(false); setCity(null); els.city.value = ''; els.city.focus(); });
 		function setOffice(office) {
 			els.officeCode.value = office ? office.code : ''; els.officeName.value = office ? office.label : ''; els.office.value = office ? office.label : '';
 			els.officeSelected.hidden = !office;
