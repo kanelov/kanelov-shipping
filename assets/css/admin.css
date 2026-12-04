@@ -22,6 +22,7 @@
 .ks-col-shipment .ks-mini { display: block; color: #646970; font-size: 12px; }
 
 .ks-col-shipment .ks-col-create { display: inline-block; margin: 2px 0 4px; }
+.ks-review-badge { display: inline-block; margin: 2px 0 4px; padding: 1px 6px; border-radius: 3px; background: #fcf0c3; color: #6b4e00; font-weight: 600; text-decoration: none; }
 #ks-order .ks-checks label { display: inline-block; margin: 0 14px 6px 0; }
 #ks-order .ks-instructions label { display: block; margin: 0 0 4px; }
 #ks-order .ks-dims__inputs { display: flex; gap: 4px; }

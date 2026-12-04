@@ -26,6 +26,17 @@ final class EcontResorts {
 		[ 'name' => 'Кошарица', 'kind' => 'с.', 'aliases' => [ 'kosharitsa', 'kosharica' ], 'city_id' => 122, 'city' => 'Слънчев бряг', 'street' => 'Вилна зона с.Кошарица' ],
 	];
 
+	/** Дали улицата е курорт от списъка (там клиентът често не знае номер, а пише името на хотела). */
+	public static function is_resort_street( string $street ): bool {
+		$street = mb_strtolower( trim( $street ) );
+		foreach ( self::LIST as $resort ) {
+			if ( isset( $resort['street'] ) && mb_strtolower( $resort['street'] ) === $street ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** Малки букви, без „к.к.“, „кк“, „к-кс“, „кв.“, „с.“, „курортен комплекс“ отпред и без излишни интервали. */
 	public static function normalize( string $q ): string {
 		$q = mb_strtolower( trim( $q ) );

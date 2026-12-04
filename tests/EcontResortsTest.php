@@ -25,4 +25,12 @@ final class EcontResortsTest extends TestCase {
 			$this->assertTrue( ! empty( $r['street'] ) xor ! empty( $r['quarter'] ), $r['name'] );
 		}
 	}
+
+	public function test_is_resort_street(): void {
+		$this->assertTrue( EcontResorts::is_resort_street( 'к.к.Пампорово' ) );
+		$this->assertTrue( EcontResorts::is_resort_street( ' К.К.ПАМПОРОВО ' ) );
+		$this->assertFalse( EcontResorts::is_resort_street( 'Витоша' ) );
+		$this->assertFalse( EcontResorts::is_resort_street( 'к-кс Аркутино' ) ); // квартал, не улица
+		$this->assertFalse( EcontResorts::is_resort_street( '' ) );
+	}
 }

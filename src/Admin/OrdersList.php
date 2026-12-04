@@ -98,6 +98,13 @@ final class OrdersList {
 			if ( ! empty( $shipment['printed_at'] ) ) {
 				echo '<span class="ks-mini ks-printed">' . esc_html( sprintf( __( 'отпечатана %s', 'kanelov-shipping' ), wp_date( 'd.m H:i', (int) $shipment['printed_at'] ) ) ) . '</span>';
 			}
+		} elseif ( $carrier && $delivery->needs_review() ) {
+			printf(
+				'<a class="ks-review-badge" href="%s" title="%s">%s</a>',
+				esc_url( $order->get_edit_order_url() ),
+				esc_attr__( 'Клиентът е написал адреса свободно или без номер. Отворете поръчката и изберете населено място и улица от Еконт.', 'kanelov-shipping' ),
+				esc_html__( 'Адрес за уточнение', 'kanelov-shipping' )
+			);
 		} elseif ( $carrier ) {
 			printf(
 				'<a class="button button-small ks-col-create" href="%s" title="%s">%s</a>',

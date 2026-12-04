@@ -34,6 +34,7 @@
 			if (it.group) { li.className = 'ks-combo__group'; li.textContent = it.group; self.list.appendChild(li); return; }
 			li.className = 'ks-combo__item' + (it.muted ? ' ks-combo__item--muted' : '');
 			li.setAttribute('role', 'option');
+			if (it.action) li.setAttribute('data-action', it.action);
 			var s = document.createElement('span'); s.textContent = it.label; li.appendChild(s);
 			if (it.sub) { var sm = document.createElement('small'); sm.textContent = it.sub; li.appendChild(sm); }
 			if (!it.muted) { li.addEventListener('mousedown', function (e) { e.preventDefault(); self.pick(it); }); self.visible.push({ el: li, item: it }); }
@@ -51,7 +52,8 @@
 		} else if (e.key === 'Enter' && this.active >= 0) { e.preventDefault(); this.pick(this.visible[this.active].item); }
 		else if (e.key === 'Escape') { this.close(); }
 	};
-	Combo.prototype.pick = function (item) { this.input.value = item.label; this.close(); this.opts.onPick(item); };
+	/* Елемент с action (напр. „Напишете адреса свободно“) не е стойност: текстът в полето остава. */
+	Combo.prototype.pick = function (item) { if (!item.action) this.input.value = item.label; this.close(); this.opts.onPick(item); };
 	Combo.prototype.close = function () { this.list.hidden = true; };
 
 	/**
@@ -70,7 +72,8 @@
 			cityId: root.querySelector('.ks-city-id'), postCode: root.querySelector('.ks-post-code'), city: root.querySelector('.ks-city'),
 			officeCode: root.querySelector('.ks-office-code'), officeName: root.querySelector('.ks-office-name'), office: root.querySelector('.ks-office'),
 			officeSelected: root.querySelector('.ks-office-selected'), secOffice: root.querySelector('.ks-section--office'), secDoor: root.querySelector('.ks-section--door'),
-			nearest: root.querySelector('.ks-nearest'), street: root.querySelector('.ks-street'), quarter: root.querySelector('.ks-quarter')
+			nearest: root.querySelector('.ks-nearest'), street: root.querySelector('.ks-street'), quarter: root.querySelector('.ks-quarter'),
+			manual: root.querySelector('.ks-manual-flag'), secManual: root.querySelector('.ks-section--manual'), manualText: root.querySelector('.ks-manual-address')
 		};
 		var officeType = els.officeCode.value ? opts.getType() : null;
 		function changed() { if (opts.onChange) opts.onChange(); }
@@ -97,6 +100,18 @@
 			showResortNote(resortFill ? city : null);
 			setOffice(null);
 		}
+		/* Свободно написан адрес (населеното място го няма в Еконт): флагът ks_manual, кодът на града е празен. */
+		function isManual() { return !!(els.manual && els.manual.value === '1'); }
+		function setManual(on) {
+			if (!els.manual || isManual() === !!on) return;
+			els.manual.value = on ? '1' : '';
+			if (opts.onManual) opts.onManual(!!on); /* първо вида „до адрес“, после изчистване на града */
+			if (on) { setCity(null); if (els.manualText) setTimeout(function () { els.manualText.focus(); }, 0); }
+			else changed();
+		}
+		if (els.manual && isManual() && !(opts.allowManual && opts.allowManual(true))) els.manual.value = '';
+		var back = root.querySelector('.ks-manual-back');
+		if (back) back.addEventListener('click', function () { setManual(false); els.city.value = ''; els.city.focus(); });
 		function setOffice(office) {
 			els.officeCode.value = office ? office.code : ''; els.officeName.value = office ? office.label : ''; els.office.value = office ? office.label : '';
 			els.officeSelected.hidden = !office;
@@ -122,8 +137,17 @@
 		}
 		new Combo(els.city, {
 			i18n: i18n,
-			source: function (q) { return api('cities', { q: q }).then(function (cs) { return cs.map(function (c) { return { id: c.id, name: c.name, label: c.label, post_code: c.post_code, sub: c.post_code, resort: c.resort || null }; }); }); },
-			onPick: setCity
+			source: function (q) {
+				return api('cities', { q: q }).then(function (cs) {
+					var out = cs.map(function (c) { return { id: c.id, name: c.name, label: c.label, post_code: c.post_code, sub: c.post_code, resort: c.resort || null }; });
+					/* Нищо не е намерено: възможност адресът да се напише свободно (само ако магазинът го позволява). */
+					if (!out.length && els.manual && opts.allowManual && opts.allowManual() && (q || '').trim().length >= 3) {
+						out = [{ label: i18n.noResults, muted: true }, { label: i18n.manualLink, action: 'manual' }];
+					}
+					return out;
+				});
+			},
+			onPick: function (c) { if (c.action === 'manual') { setManual(true); return; } setManual(false); setCity(c); }
 		});
 		els.city.addEventListener('input', function () { els.cityId.value = ''; els.postCode.value = ''; showResortNote(null); setOffice(null); });
 
@@ -228,6 +252,8 @@
 				if (els.officeCode.value && officeType && officeType !== type) setOffice(null);
 				officeType = type;
 			},
+			isManual: isManual,
+			setManual: setManual,
 			els: els
 		};
 	}

@@ -84,13 +84,17 @@
 	/* Кои стъпки се виждат: населено място след избран вид, офис/адрес след избрано населено място. */
 	Form.prototype.refreshSteps = function () {
 		var type = this.getType(), hasCity = !!(this.cityId && this.cityId.value), el = this.el;
+		/* Свободен адрес е само „до адрес“: при офис/Еконтомат клиентът се връща към търсенето. */
+		if (this.mounted && this.mounted.isManual() && type && type !== 'door') this.mounted.setManual(false);
+		var manual = !!(this.mounted && this.mounted.isManual());
 		el.querySelectorAll('.ks-type-option').forEach(function (o) { o.classList.toggle('is-selected', o.dataset.type === type); });
 		if (type && this.mounted) this.mounted.applyType(type);
 		var city = el.querySelector('.ks-step--city'); if (city) city.hidden = !type;
 		el.querySelectorAll('.ks-step--place').forEach(function (s) {
 			var forOffice = s.classList.contains('ks-section--office');
-			s.hidden = !type || !hasCity || (forOffice ? type === 'door' : type !== 'door');
+			s.hidden = manual || !type || !hasCity || (forOffice ? type === 'door' : type !== 'door');
 		});
+		var sec = el.querySelector('.ks-section--manual'); if (sec) sec.hidden = !manual;
 	};
 	Form.prototype.mount = function () {
 		var self = this, c = this.carrier === 'econt' ? cfg : (cfg.boxnow || {});
@@ -98,7 +102,14 @@
 		this.mounted = KSDeliveryForm.mount(this.el, {
 			rest: c.rest, sync: c.sync, i18n: c.i18n || cfg.i18n, map: c.map, searchAll: !!this.fixedType,
 			getType: function () { return self.getType(); },
-			onChange: function () { self.remember(); self.refreshSteps(); }
+			onChange: function () { self.remember(); self.refreshSteps(); },
+			/* Свободен адрес: включен в настройките и „до адрес“ е наличен в текущата количка (при init само настройката). */
+			allowManual: function (atInit) { return self.carrier === 'econt' && !!cfg.allowManual && (atInit || !!(options.econt || {}).door); },
+			onManual: function (on) {
+				if (on && self.getType() !== 'door' && self.setType('door')) $(document.body).trigger('update_checkout');
+				self.remember();
+				self.refreshSteps();
+			}
 		});
 		this.el.addEventListener('input', function () { self.refreshSteps(); });
 		/* Смяна на вида (Еконт): нова цена на ставката и следваща стъпка. */

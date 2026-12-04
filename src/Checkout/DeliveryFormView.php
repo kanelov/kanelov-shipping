@@ -27,6 +27,7 @@ final class DeliveryFormView {
 				'js'  => KS_URL . 'assets/vendor/leaflet/leaflet.js',
 				'css' => KS_URL . 'assets/vendor/leaflet/leaflet.css',
 			] : null,
+			'allowManual' => $settings->allow_manual_address(),
 			'i18n'     => [
 				'noResults'    => __( 'Няма резултати', 'kanelov-shipping' ),
 				'loading'      => __( 'Зареждане…', 'kanelov-shipping' ),
@@ -46,6 +47,7 @@ final class DeliveryFormView {
 				'mapTitle'     => __( 'Офиси и Еконтомати', 'kanelov-shipping' ),
 				'noCoords'     => __( 'Няма офиси с координати за това населено място.', 'kanelov-shipping' ),
 				'terms'        => __( 'Приемете Общите условия, за да продължите.', 'kanelov-shipping' ),
+				'manualLink'   => __( 'Не намирате населеното място? Напишете адреса свободно', 'kanelov-shipping' ),
 				'resortNote'   => __( '%1$s се води към %2$s в системата на Еконт. За доставка до адрес попълнете номер, а името на хотела или вилата напишете в бележката за куриера.', 'kanelov-shipping' ),
 			],
 		];
@@ -132,6 +134,26 @@ final class DeliveryFormView {
 			</div>
 		</div>
 
+		<?php if ( ! $with_type_select && ( new EcontSettings() )->allow_manual_address() ) : ?>
+			<input type="hidden" name="<?php echo esc_attr( $f( 'manual' ) ); ?>" value="<?php echo $saved->manual_address !== '' ? '1' : ''; ?>" class="ks-manual-flag">
+			<div class="ks-step ks-section ks-section--manual" hidden>
+				<p class="ks-manual-intro"><?php esc_html_e( 'Напишете адреса така, както го знаете: улица и номер, хотел или ориентир. Ще го уточним с вас преди изпращане, ако е нужно.', 'kanelov-shipping' ); ?></p>
+				<?php
+				woocommerce_form_field( $f( 'manual_address' ), [
+					'type'        => 'textarea',
+					'label'       => __( 'Адрес за доставка', 'kanelov-shipping' ),
+					'required'    => true,
+					'class'       => [ 'form-row-wide', 'ks-field-manual' ],
+					'placeholder' => __( 'Напр. хотел „Мургавец“, к.к. Пампорово', 'kanelov-shipping' ),
+					'input_class' => [ 'ks-manual-address' ],
+					'custom_attributes' => [ 'rows' => 2, 'maxlength' => 250 ],
+				], $saved->manual_address );
+				?>
+				<p class="ks-manual-hint"><?php esc_html_e( 'Може и да изберете офис или Еконтомат в близко населено място.', 'kanelov-shipping' ); ?>
+					<button type="button" class="ks-manual-back"><?php esc_html_e( 'Обратно към търсенето', 'kanelov-shipping' ); ?></button></p>
+			</div>
+		<?php endif; ?>
+
 		<div class="ks-step ks-step--place ks-section ks-section--office" hidden>
 			<?php
 			woocommerce_form_field( $f( 'office_search' ), [
@@ -179,6 +201,16 @@ final class DeliveryFormView {
 	/** Чете DeliveryData от POST/REQUEST с префикс ks_. */
 	public static function from_request( array $req, string $carrier, ?string $type = null ): DeliveryData {
 		$get = static fn( string $k ) => sanitize_text_field( wp_unslash( (string) ( $req[ self::PREFIX . $k ] ?? '' ) ) );
+		// Свободно написан адрес (само в чекаута): населеното място е текстът на клиента, без код от Еконт.
+		if ( $get( 'manual' ) === '1' ) {
+			return DeliveryData::from_array( [
+				'carrier'        => $carrier,
+				'type'           => DeliveryData::TYPE_DOOR,
+				'city_name'      => $get( 'city_name' ),
+				'manual_address' => mb_substr( $get( 'manual_address' ), 0, 250 ),
+				'delivery_day'   => in_array( $get( 'delivery_day' ), [ 'workday', 'halfday' ], true ) ? $get( 'delivery_day' ) : '',
+			] );
+		}
 		return DeliveryData::from_array( [
 			'carrier'     => $carrier,
 			'type'        => $type ?? $get( 'type' ),

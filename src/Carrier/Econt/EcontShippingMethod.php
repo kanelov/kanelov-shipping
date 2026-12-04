@@ -222,6 +222,13 @@ final class EcontShippingMethod extends \WC_Shipping_Method {
 				'description' => __( 'Показва се под картите на куриерите, когато клиентът е избрал Еконт. Празно = не се показва.', 'kanelov-shipping' ),
 				'desc_tip'    => true,
 			],
+			'allow_manual_address' => [
+				'title'       => __( 'Адрес извън списъка', 'kanelov-shipping' ),
+				'type'        => 'checkbox',
+				'label'       => __( 'Клиентът може да напише адреса свободно, ако не намери населеното място (поръчката е „за уточнение“)', 'kanelov-shipping' ),
+				'default'     => 'yes',
+				'description' => __( 'Връзката се показва само когато търсенето не намери нищо. Такава поръчка няма товарителница, докато не изберете населено място и улица от Еконт в поръчката. Същото важи за курорт без номер на улица (хотелът е в бележката).', 'kanelov-shipping' ),
+			],
 			'hide_address_for_pickup' => [
 				'title'       => __( 'Взимане на място', 'kanelov-shipping' ),
 				'type'        => 'checkbox',

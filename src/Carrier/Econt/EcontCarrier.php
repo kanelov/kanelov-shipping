@@ -82,6 +82,19 @@ final class EcontCarrier implements CarrierInterface {
 		if ( $d->type === '' ) {
 			return [ __( 'Изберете вид доставка с Еконт.', 'kanelov-shipping' ) ];
 		}
+		// Свободно написан адрес (населеното място го няма в Еконт): само до адрес и ако магазинът го позволява.
+		if ( $d->manual_address !== '' ) {
+			if ( ! $this->settings()->allow_manual_address() || $d->type !== DeliveryData::TYPE_DOOR ) {
+				return [ __( 'Изберете населено място от списъка.', 'kanelov-shipping' ) ];
+			}
+			if ( mb_strlen( trim( $d->city_name ) ) < 2 ) {
+				$errors[] = __( 'Напишете населеното място.', 'kanelov-shipping' );
+			}
+			if ( mb_strlen( trim( $d->manual_address ) ) < 3 ) {
+				$errors[] = __( 'Напишете адреса: улица и номер, хотел или ориентир.', 'kanelov-shipping' );
+			}
+			return $errors;
+		}
 		if ( $d->city_id <= 0 ) {
 			$errors[] = __( 'Изберете населено място.', 'kanelov-shipping' );
 		}
@@ -105,8 +118,12 @@ final class EcontCarrier implements CarrierInterface {
 			if ( $d->street === '' && $d->quarter === '' ) {
 				$errors[] = __( 'Въведете улица или квартал.', 'kanelov-shipping' );
 			}
-			if ( $d->street !== '' && $d->street_num === '' && $d->block === '' ) {
-				$errors[] = __( 'Въведете номер на улицата или блок.', 'kanelov-shipping' );
+			// В курорт (напр. к.к.Пампорово) клиентът често не знае номер: поръчката става „за уточнение“.
+			$resort_ok = EcontResorts::is_resort_street( $d->street ) && $this->settings()->allow_manual_address() && $d->note !== '';
+			if ( $d->street !== '' && $d->street_num === '' && $d->block === '' && ! $resort_ok ) {
+				$errors[] = EcontResorts::is_resort_street( $d->street )
+					? __( 'Въведете номер на улицата, или напишете името на хотела в „Бележка за куриера“.', 'kanelov-shipping' )
+					: __( 'Въведете номер на улицата или блок.', 'kanelov-shipping' );
 			}
 		}
 		return $errors;
@@ -115,6 +132,9 @@ final class EcontCarrier implements CarrierInterface {
 	public function format_delivery( DeliveryData $d ): string {
 		if ( $d->is_empty() ) {
 			return '';
+		}
+		if ( $d->manual_address !== '' ) {
+			return sprintf( __( '%1$s, %2$s (адресът ще бъде уточнен)', 'kanelov-shipping' ), $d->city_name, $d->manual_address );
 		}
 		if ( $d->is_to_office() ) {
 			$prefix = $d->type === DeliveryData::TYPE_LOCKER ? 'Еконтомат' : 'Офис Еконт';
@@ -128,6 +148,13 @@ final class EcontCarrier implements CarrierInterface {
 			EcontLabelBuilder::compose_other( $d ),
 		] );
 		return trim( $d->city_name . ( $d->post_code ? ' ' . $d->post_code : '' ) . ', ' . implode( ', ', $parts ), ', ' );
+	}
+
+	/** Защо адресът е за уточнение, с указание какво да се направи. */
+	public static function review_message( DeliveryData $d ): string {
+		return $d->manual_address !== ''
+			? sprintf( __( 'Адресът е написан свободно от клиента и трябва да се уточни: „%1$s, %2$s“. Изберете населено място и улица от Еконт в „Доставка (редактирай)“ и запазете.', 'kanelov-shipping' ), $d->city_name, $d->manual_address )
+			: sprintf( __( 'Адресът е без номер на улица (%1$s). Попълнете номера в „Доставка (редактирай)“ и запазете.', 'kanelov-shipping' ), $d->street . ( $d->note !== '' ? ', ' . $d->note : '' ) );
 	}
 
 	/** „ул.“ се добавя само ако улицата вече не започва с тип (бул., пл., ж.к. …). */
@@ -185,6 +212,10 @@ final class EcontCarrier implements CarrierInterface {
 
 		if ( $delivery->is_empty() ) {
 			throw new EcontApiException( [ __( 'Поръчката няма избрана доставка с Еконт. Редактирайте данните за доставка.', 'kanelov-shipping' ) ], 'NoDelivery' );
+		}
+		// Адрес за уточнение: Еконт не се вика, докато магазинът не избере населено място и улица (и номер).
+		if ( $delivery->needs_review() ) {
+			throw new EcontApiException( [ self::review_message( $delivery ) ], 'NeedsReview' );
 		}
 		if ( ! $profile->client() ) {
 			throw new EcontApiException( [ __( 'Профилът на подателя не е зареден. Отворете настройките на Еконт и натиснете „Обнови профила“.', 'kanelov-shipping' ) ], 'NoProfile' );

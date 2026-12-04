@@ -146,6 +146,11 @@ final class EcontSettings {
 		return $this->bool( 'admins_only', false );
 	}
 
+	/** Клиентът може да напише адреса свободно, когато населеното място го няма в Еконт (поръчката е „за уточнение“). */
+	public function allow_manual_address(): bool {
+		return $this->bool( 'allow_manual_address', true );
+	}
+
 	public function delivery_time(): string {
 		return (string) $this->get( 'delivery_time', __( '1 работен ден', 'kanelov-shipping' ) );
 	}

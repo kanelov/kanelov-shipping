@@ -146,6 +146,10 @@ final class OrderMetabox {
 			</div>
 		<?php endif; ?>
 
+		<?php if ( ! $has && $delivery->needs_review() ) : ?>
+			<div class="notice notice-warning inline ks-review"><p><strong><?php esc_html_e( 'Адрес за уточнение.', 'kanelov-shipping' ); ?></strong> <?php echo esc_html( EcontCarrier::review_message( $delivery ) ); ?></p></div>
+		<?php endif; ?>
+
 		<?php $this->render_delivery_edit( $order, $carrier, $has ); ?>
 
 		<?php if ( ! $has ) : ?>
@@ -221,7 +225,7 @@ final class OrderMetabox {
 		$empty    = $view->id() === BoxNowCarrier::ID ? $delivery->office_code === '' : $delivery->is_empty();
 		$carriers = Plugin::instance()->carriers()->all();
 		?>
-		<details class="ks-delivery-edit" <?php echo ( $empty || ! $same || $this->keep_open ) ? 'open' : ''; ?>>
+		<details class="ks-delivery-edit" <?php echo ( $empty || ! $same || $this->keep_open || ( $same && $saved->needs_review() ) ) ? 'open' : ''; ?>>
 			<summary>
 				<strong><?php esc_html_e( 'Доставка:', 'kanelov-shipping' ); ?></strong>
 				<?php echo $saved->is_empty() ? esc_html__( 'не е избрана', 'kanelov-shipping' ) : esc_html( $current->format_delivery( $saved ) ); ?>

@@ -39,6 +39,7 @@ final class ClassicCheckout {
 		add_action( 'woocommerce_after_checkout_billing_form', [ $this, 'render_fields' ] ); // в лявата колона, на мястото на скрития адрес
 		add_action( 'woocommerce_checkout_process', [ $this, 'validate' ] );
 		add_action( 'woocommerce_checkout_create_order', [ $this, 'save_to_order' ], 10, 2 );
+		add_action( 'woocommerce_checkout_order_created', [ $this, 'note_review' ] );
 		add_filter( 'woocommerce_available_payment_gateways', [ $this, 'filter_gateways' ] );
 		add_action( 'wp_enqueue_scripts', [ $this, 'assets' ] );
 		add_filter( 'woocommerce_order_shipping_to_display', [ $this, 'shipping_to_display' ], 10, 2 );
@@ -368,6 +369,11 @@ final class ClassicCheckout {
 			wc_add_notice( __( 'Изберете как да получите пратката с Еконт: в офис, от Еконтомат или на адрес.', 'kanelov-shipping' ), 'error' );
 			return;
 		}
+		// Включен свободен адрес без текст: ясно съобщение вместо „Изберете населено място“.
+		if ( $carrier->id() === EcontCarrier::ID && $delivery->manual_address === '' && sanitize_text_field( wp_unslash( (string) ( $_POST[ DeliveryFormView::PREFIX . 'manual' ] ?? '' ) ) ) === '1' ) { // phpcs:ignore WordPress.Security.NonceVerification
+			wc_add_notice( __( 'Напишете адреса: улица и номер, хотел или ориентир.', 'kanelov-shipping' ), 'error' );
+			return;
+		}
 		foreach ( $carrier->validate_delivery( $delivery ) as $error ) {
 			wc_add_notice( $error, 'error' );
 		}
@@ -407,11 +413,18 @@ final class ClassicCheckout {
 			$order->set_billing_country( 'BG' );
 		}
 
-		if ( $order->get_customer_id() ) {
+		if ( $order->get_customer_id() && $delivery->manual_address === '' ) {
 			OrderMeta::set_user_delivery( $order->get_customer_id(), $delivery );
 		}
 		if ( WC()->session ) {
 			WC()->session->set( 'ks_delivery', null );
+		}
+	}
+
+	/** Адрес за уточнение: бележка в поръчката (след записа ѝ, когато вече има номер). */
+	public function note_review( \WC_Order $order ): void {
+		if ( OrderMeta::get_delivery( $order )->needs_review() ) {
+			$order->add_order_note( __( 'Адресът е за уточнение (написан свободно или без номер на улица). Редактирайте доставката, преди да създадете товарителница.', 'kanelov-shipping' ) );
 		}
 	}
 

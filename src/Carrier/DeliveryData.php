@@ -30,6 +30,11 @@ final class DeliveryData {
 	public string $note        = '';
 	/** Ако доставката се пада в почивен ден: '' (по настройка), 'workday' или 'halfday' (събота). Само до адрес. */
 	public string $delivery_day = '';
+	/**
+	 * Адрес, написан свободно от клиента, когато населеното място го няма в номенклатурата на куриера
+	 * (само до адрес). Тогава city_name е написаното от клиента, city_id е 0 и поръчката е „за уточнение“.
+	 */
+	public string $manual_address = '';
 
 	public static function from_array( array $data ): self {
 		$self = new self();
@@ -51,7 +56,18 @@ final class DeliveryData {
 	}
 
 	public function is_empty(): bool {
-		return $this->type === '' || ( $this->city_id === 0 && $this->office_code === '' );
+		return $this->type === '' || ( $this->city_id === 0 && $this->office_code === '' && $this->manual_address === '' );
+	}
+
+	/**
+	 * Адресът трябва да се уточни от магазина преди товарителница: написан е свободно, или е до адрес
+	 * с улица без номер и без блок (напр. хотел в курорт, който клиентът е посочил в бележката).
+	 */
+	public function needs_review(): bool {
+		if ( $this->manual_address !== '' ) {
+			return true;
+		}
+		return $this->type === self::TYPE_DOOR && $this->street !== '' && $this->street_num === '' && $this->block === '';
 	}
 
 	public function is_to_office(): bool {
