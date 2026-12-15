@@ -250,6 +250,40 @@ final class EcontLabelBuilderTest extends TestCase {
 		$this->assertSame( 10310, self::list_cents( $rows ) );
 	}
 
+	public function test_free_item_is_left_out_of_the_packing_list(): void {
+		// Подарък с цена 0: Еконт отказва такъв ред („Некоректни данни в поле цена“), затова не влиза в описа.
+		$items = [
+			[ 'name' => 'Тениска', 'qty' => 2, 'weight' => 0.2, 'price' => 40.0 ],
+			[ 'name' => 'Подарък стикер', 'qty' => 1, 'weight' => 0.01, 'price' => 0.0 ],
+			[ 'name' => 'Чаша', 'qty' => 1, 'weight' => 0.3, 'price' => 12.0 ],
+		];
+		$label = ( new EcontLabelBuilder() )->build( $this->base_input( [ 'items' => $items, 'order_total' => 55.5, 'options' => [ 'packing_list' => true ] ] ) );
+
+		$rows = $label['packingList'];
+		$this->assertSame( [ 'Тениска', 'Чаша', 'Доставка' ], array_column( $rows, 'description' ) );
+		$this->assertSame( [ '1', '2', '3' ], array_column( $rows, 'inventoryNum' ) );
+		$this->assertSame( 5550, self::list_cents( $rows ) );
+		foreach ( $rows as $row ) {
+			$this->assertGreaterThan( 0, $row['price'] );
+		}
+	}
+
+	public function test_free_item_with_discount_and_all_free_order(): void {
+		// Подарък + отстъпка като отделен ред: отстъпката се разпределя само върху платените артикули.
+		$items = [ [ 'name' => 'Тениска', 'qty' => 8, 'weight' => 0.2, 'price' => 160.0 ], [ 'name' => 'Подарък', 'qty' => 1, 'weight' => 0.1, 'price' => 0.0 ] ];
+		$label = ( new EcontLabelBuilder() )->build( $this->base_input( [ 'items' => $items, 'order_total' => 136.0, 'discount' => 24.0, 'options' => [ 'packing_list' => true ] ] ) );
+		$this->assertCount( 1, $label['packingList'] );
+		$this->assertSame( 17.0, $label['packingList'][0]['price'] );
+
+		// Всичко е безплатно и няма наложен платеж: опис не се праща изобщо.
+		$free  = [ [ 'name' => 'Подарък', 'qty' => 1, 'weight' => 0.1, 'price' => 0.0 ] ];
+		$input = $this->base_input( [ 'is_cod' => false, 'order_total' => 0.0, 'options' => [ 'packing_list' => true ] ] );
+		$input['items'] = $free; // base_input слива масивите по индекс
+		$label = ( new EcontLabelBuilder() )->build( $input );
+		$this->assertArrayNotHasKey( 'packingList', $label );
+		$this->assertArrayNotHasKey( 'packingListType', $label );
+	}
+
 	public function test_packing_list_is_not_balanced_without_cod(): void {
 		$label = ( new EcontLabelBuilder() )->build( $this->base_input( [ 'is_cod' => false, 'options' => [ 'packing_list' => true ] ] ) );
 

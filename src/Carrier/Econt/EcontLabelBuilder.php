@@ -177,8 +177,12 @@ final class EcontLabelBuilder {
 			if ( isset( $services['cdAmount'] ) ) {
 				$list = self::balance_packing_list( $list, (float) $services['cdAmount'], (string) ( $opt['shipping_row_label'] ?? 'Доставка' ) );
 			}
-			$label['packingListType'] = 'digital';
-			$label['packingList']     = $list;
+			// Еконт отказва ред с цена 0 (подарък, безплатен артикул от промоция): такива редове не влизат в описа.
+			$list = self::drop_free_rows( $list );
+			if ( $list ) {
+				$label['packingListType'] = 'digital';
+				$label['packingList']     = $list;
+			}
 		}
 
 		// Преглед или тест на стоката преди плащане.
@@ -227,7 +231,10 @@ final class EcontLabelBuilder {
 			$list[] = [ 'inventoryNum' => (string) ( count( $list ) + 1 ), 'description' => $label, 'weight' => 0, 'count' => 1, 'price' => ( $target - $sum ) / 100.0 ];
 			return $list;
 		}
-		if ( $sum <= 0 || $target <= 0 ) {
+		if ( $target <= 0 ) {
+			return []; // нищо за събиране (отстъпка 100%): описът отпада
+		}
+		if ( $sum <= 0 ) {
 			return $list;
 		}
 		// Всеки ред поема своя дял от отстъпката; останалите стотинки от закръглението отиват по една към първите редове.
@@ -258,6 +265,18 @@ final class EcontLabelBuilder {
 		}
 		foreach ( $out as $i => $row ) {
 			$out[ $i ]['inventoryNum'] = (string) ( $i + 1 );
+		}
+		return $out;
+	}
+
+	/** Маха редовете с цена 0 и номерира останалите наново. Сборът на описа не се променя. */
+	public static function drop_free_rows( array $list ): array {
+		$out = [];
+		foreach ( $list as $row ) {
+			if ( (float) $row['price'] > 0 ) {
+				$row['inventoryNum'] = (string) ( count( $out ) + 1 );
+				$out[]               = $row;
+			}
 		}
 		return $out;
 	}
