@@ -165,6 +165,15 @@ final class EcontLabelBuilder {
 		// При наложен платеж сумата по описа трябва да е равна на наложения платеж, иначе Еконт отказва.
 		if ( ! empty( $opt['packing_list'] ) && $items ) {
 			$list = self::packing_list( $items, (float) ( $def['default_weight'] ?? 0.5 ) );
+			// Отстъпка като отделен ред в поръчката (количествена отстъпка): намалява цените на стоките, не доставката.
+			$discount = round( (float) ( $in['discount'] ?? 0 ), 2 );
+			if ( $discount > 0 ) {
+				$goods = 0.0;
+				foreach ( $list as $row ) {
+					$goods += (float) $row['price'] * (int) $row['count'];
+				}
+				$list = self::balance_packing_list( $list, max( 0.0, $goods - $discount ) );
+			}
 			if ( isset( $services['cdAmount'] ) ) {
 				$list = self::balance_packing_list( $list, (float) $services['cdAmount'], (string) ( $opt['shipping_row_label'] ?? 'Доставка' ) );
 			}
@@ -202,36 +211,55 @@ final class EcontLabelBuilder {
 	}
 
 	/**
-	 * Изравнява описа с наложения платеж: разликата (доставка, такси, закръгления) става отделен ред,
-	 * а отрицателна разлика (отстъпка на ниво поръчка) се приспада от последния ред с една бройка.
+	 * Изравнява описа с наложения платеж: положителна разлика (доставка, такси, закръгления) става отделен ред,
+	 * а отрицателна (отстъпка на ниво поръчка, напр. „-15% при 8 броя“ като отделен ред в поръчката) се разпределя
+	 * пропорционално върху всички редове. Сметката е в стотинки, за да излезе сборът точно.
 	 */
 	public static function balance_packing_list( array $list, float $cd_amount, string $label = 'Доставка' ): array {
-		$sum  = 0.0;
-		foreach ( $list as $row ) {
-			$sum += round( (float) $row['price'] * (int) $row['count'], 2 );
-		}
-		$diff = round( $cd_amount - $sum, 2 );
-		if ( abs( $diff ) < 0.01 ) {
+		$cents  = static fn( float $v ): int => (int) round( $v * 100 );
+		$totals = array_map( static fn( array $row ): int => $cents( (float) $row['price'] ) * max( 1, (int) $row['count'] ), $list );
+		$sum    = array_sum( $totals );
+		$target = $cents( $cd_amount );
+		if ( $target === $sum ) {
 			return $list;
 		}
-		if ( $diff > 0 ) {
-			$list[] = [ 'inventoryNum' => (string) ( count( $list ) + 1 ), 'description' => $label, 'weight' => 0, 'count' => 1, 'price' => $diff ];
+		if ( $target > $sum ) {
+			$list[] = [ 'inventoryNum' => (string) ( count( $list ) + 1 ), 'description' => $label, 'weight' => 0, 'count' => 1, 'price' => ( $target - $sum ) / 100.0 ];
 			return $list;
 		}
-		// Отстъпка: последният ред се разделя така, че една бройка да поеме разликата (цената не може да е отрицателна).
-		$last = count( $list ) - 1;
-		if ( $last < 0 ) {
+		if ( $sum <= 0 || $target <= 0 ) {
 			return $list;
 		}
-		if ( (int) $list[ $last ]['count'] > 1 ) {
-			$row = $list[ $last ];
-			$list[ $last ]['count'] = (int) $row['count'] - 1;
-			$list[ $last ]['weight'] = round( (float) $row['weight'] * ( (int) $row['count'] - 1 ) / (int) $row['count'], 3 );
-			$list[] = [ 'inventoryNum' => (string) ( count( $list ) + 1 ), 'description' => $row['description'], 'weight' => round( (float) $row['weight'] / (int) $row['count'], 3 ), 'count' => 1, 'price' => (float) $row['price'] ];
-			$last = count( $list ) - 1;
+		// Всеки ред поема своя дял от отстъпката; останалите стотинки от закръглението отиват по една към първите редове.
+		$scaled = array_map( static fn( int $t ): int => intdiv( $t * $target, $sum ), $totals );
+		$left   = $target - array_sum( $scaled );
+		foreach ( $scaled as $i => $t ) {
+			if ( $left <= 0 ) {
+				break;
+			}
+			if ( $totals[ $i ] > 0 ) {
+				$scaled[ $i ]++;
+				$left--;
+			}
 		}
-		$list[ $last ]['price'] = round( max( 0, (float) $list[ $last ]['price'] + $diff ), 2 );
-		return $list;
+		// Ред с няколко бройки: ако сумата не се дели точно, една бройка поема остатъка в стотинки.
+		$out = [];
+		foreach ( $list as $i => $row ) {
+			$count = max( 1, (int) $row['count'] );
+			$unit  = intdiv( $scaled[ $i ], $count );
+			$rest  = $scaled[ $i ] - $unit * $count;
+			if ( $rest === 0 ) {
+				$out[] = array_merge( $row, [ 'price' => $unit / 100.0 ] );
+				continue;
+			}
+			$weight = (float) $row['weight'];
+			$out[]  = array_merge( $row, [ 'count' => $count - 1, 'weight' => round( $weight * ( $count - 1 ) / $count, 3 ), 'price' => $unit / 100.0 ] );
+			$out[]  = array_merge( $row, [ 'count' => 1, 'weight' => round( $weight / $count, 3 ), 'price' => ( $unit + $rest ) / 100.0 ] );
+		}
+		foreach ( $out as $i => $row ) {
+			$out[ $i ]['inventoryNum'] = (string) ( $i + 1 );
+		}
+		return $out;
 	}
 
 	/** Опис за Еконт: по ред за всеки артикул, цена за брой. */

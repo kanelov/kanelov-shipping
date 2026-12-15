@@ -252,6 +252,15 @@ final class EcontCarrier implements CarrierInterface {
 
 		$is_cod = $order->get_payment_method() === 'cod';
 
+		// Отстъпки, добавени като отрицателна такса (напр. количествена отстъпка от друг плъгин): за описа на стоките.
+		$discount = 0.0;
+		foreach ( $order->get_fees() as $fee ) {
+			$amount = (float) $fee->get_total() + (float) $fee->get_total_tax();
+			if ( $amount < 0 ) {
+				$discount -= $amount;
+			}
+		}
+
 		$input = [
 			'sender'       => $sender,
 			'receiver'     => [
@@ -264,6 +273,7 @@ final class EcontCarrier implements CarrierInterface {
 			'items'        => $items,
 			'order_number' => $order->get_order_number(),
 			'order_total'  => (float) $order->get_total(),
+			'discount'     => $discount,
 			'currency'     => $order->get_currency(),
 			'is_cod'       => $is_cod,
 			'options'      => array_merge( [

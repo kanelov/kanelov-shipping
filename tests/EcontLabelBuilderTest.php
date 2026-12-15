@@ -195,15 +195,59 @@ final class EcontLabelBuilderTest extends TestCase {
 	}
 
 	public function test_packing_list_absorbs_order_level_discount(): void {
-		// Артикули 109, наложен платеж 100: отстъпка 9 → последният ред (2×10) се разделя и една бройка поема разликата.
+		// Артикули 109 (89 + 2×10), наложен платеж 100: отстъпката 9 се разпределя пропорционално върху редовете.
 		$label = ( new EcontLabelBuilder() )->build( $this->base_input( [ 'order_total' => 100.0, 'options' => [ 'packing_list' => true ] ] ) );
 
 		$rows = $label['packingList'];
-		$this->assertCount( 3, $rows );
-		$this->assertSame( 1, $rows[1]['count'] );
-		$this->assertSame( 1.0, $rows[2]['price'] );
-		$sum = array_sum( array_map( static fn( $r ) => $r['price'] * $r['count'], $rows ) );
-		$this->assertEqualsWithDelta( 100.0, $sum, 0.001 );
+		$this->assertCount( 2, $rows );
+		$this->assertSame( 81.66, $rows[0]['price'] );
+		$this->assertSame( 9.17, $rows[1]['price'] );
+		$this->assertSame( 2, $rows[1]['count'] );
+		$this->assertSame( 10000, self::list_cents( $rows ) );
+	}
+
+	/** Сборът на описа в стотинки (цена × брой). */
+	private static function list_cents( array $rows ): int {
+		return (int) array_sum( array_map( static fn( $r ) => (int) round( $r['price'] * 100 ) * $r['count'], $rows ) );
+	}
+
+	public function test_packing_list_takes_a_discount_bigger_than_one_item(): void {
+		// 8 тениски × 20 = 160, отстъпка 15% (24) като отделен ред, безплатна доставка: НП 136. Преди една бройка
+		// поемаше цялата отстъпка и не можеше да падне под 0 → описът излизаше 140 и Еконт отказваше.
+		$one  = [ [ 'name' => 'Тениска', 'qty' => 8, 'weight' => 0.2, 'price' => 160.0 ] ];
+		$rows = EcontLabelBuilder::balance_packing_list( EcontLabelBuilder::packing_list( $one, 0.2 ), 136.0 );
+		$this->assertCount( 1, $rows );
+		$this->assertSame( 17.0, $rows[0]['price'] );
+		$this->assertSame( 8, $rows[0]['count'] );
+
+		$eight = array_fill( 0, 8, [ 'name' => 'Тениска', 'qty' => 1, 'weight' => 0.2, 'price' => 20.0 ] );
+		$rows  = EcontLabelBuilder::balance_packing_list( EcontLabelBuilder::packing_list( $eight, 0.2 ), 136.0 );
+		$this->assertCount( 8, $rows );
+		$this->assertSame( 13600, self::list_cents( $rows ) );
+		$this->assertSame( [ '1', '2', '3', '4', '5', '6', '7', '8' ], array_column( $rows, 'inventoryNum' ) );
+	}
+
+	public function test_packing_list_splits_a_row_when_the_discount_leaves_odd_cents(): void {
+		// 3 × 19.99 = 59.97 с 5% отстъпка → 56.97: не се дели на 3, затова една бройка поема остатъка.
+		$rows = EcontLabelBuilder::balance_packing_list( EcontLabelBuilder::packing_list( [ [ 'name' => 'Тениска', 'qty' => 3, 'weight' => 0.2, 'price' => 59.97 ] ], 0.2 ), 56.97 );
+		$this->assertSame( 5697, self::list_cents( $rows ) );
+		$this->assertSame( 3, array_sum( array_column( $rows, 'count' ) ) );
+		$this->assertEqualsWithDelta( 0.6, array_sum( array_column( $rows, 'weight' ) ), 0.001 );
+		foreach ( $rows as $row ) {
+			$this->assertGreaterThan( 0, $row['price'] );
+		}
+	}
+
+	public function test_discount_fee_lowers_goods_and_delivery_stays_a_separate_row(): void {
+		// Стоки 109, отстъпка 10.90 (10%) като такса, доставка 5: НП 103.10 → стоки 98.10 + ред „Доставка“ 5.00.
+		$label = ( new EcontLabelBuilder() )->build( $this->base_input( [ 'order_total' => 103.1, 'discount' => 10.9, 'options' => [ 'packing_list' => true ] ] ) );
+
+		$rows = $label['packingList'];
+		$last = end( $rows );
+		$this->assertSame( 'Доставка', $last['description'] );
+		$this->assertSame( 5.0, $last['price'] );
+		$this->assertSame( 9810, self::list_cents( array_slice( $rows, 0, -1 ) ) );
+		$this->assertSame( 10310, self::list_cents( $rows ) );
 	}
 
 	public function test_packing_list_is_not_balanced_without_cod(): void {
