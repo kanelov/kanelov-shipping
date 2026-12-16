@@ -409,7 +409,6 @@ final class ClassicCheckout {
 		}
 		if ( WC()->session ) {
 			WC()->session->set( 'ks_delivery', null );
-			WC()->session->set( ExpressCheckout::SESSION_KEY, null );
 		}
 	}
 

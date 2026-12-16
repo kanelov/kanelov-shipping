@@ -109,6 +109,7 @@
 				if (on && self.getType() !== 'door' && self.setType('door')) $(document.body).trigger('update_checkout');
 				self.remember();
 				self.refreshSteps();
+				syncExpress();
 			}
 		});
 		this.el.addEventListener('input', function () { self.refreshSteps(); });
@@ -124,7 +125,7 @@
 	/* Експресно плащане (Apple Pay / Google Pay на WooPayments): бутонът създава поръчката без формата, затова изборът
 	 * се праща на сървъра при всяка промяна (пази се в сесията), а бутонът се показва едва след потвърждение, че е пълен.
 	 * Без бутон на страницата не се прави нищо. */
-	var expressKey = null, expressOkKey = null, expressTimer = null, expressSeq = 0;
+	var expressKey = null, expressOkKey = null, expressTimer = null, expressSeq = 0, expressBusy = false, expressBusyTimer = null, expressRetried = false;
 	function syncExpress() {
 		var wc = window.wc_checkout_params;
 		if (!cfg.expressGuard || !root || !wc || !wc.wc_ajax_url || !document.querySelector('.wcpay-express-checkout-wrapper')) return;
@@ -136,6 +137,8 @@
 		expressKey = key;
 		/* Скрит, докато сървърът не потвърди. Ако нищо не е сменено от последното потвърждение, проверката е тиха (без мигане). */
 		if (carrier && key !== expressOkKey) document.body.classList.add('ks-express-wait');
+		/* Докато WooCommerce обновява прегледа (и сесията), не пращаме: проверката идва след updated_checkout. */
+		if (expressBusy) { expressKey = null; return; }
 		var seq = ++expressSeq;
 		clearTimeout(expressTimer);
 		expressTimer = setTimeout(function () {
@@ -144,9 +147,15 @@
 					if (seq !== expressSeq) return;
 					var ok = !!(r && r.ok);
 					expressOkKey = ok ? key : null;
+					expressRetried = false;
 					document.body.classList.toggle('ks-express-wait', !ok);
 				})
-				.fail(function () { if (seq === expressSeq) expressKey = null; });
+				.fail(function () {
+					if (seq !== expressSeq) return;
+					expressKey = null;
+					/* Един повторен опит след мрежова грешка; иначе бутонът чака следващата промяна. */
+					if (!expressRetried) { expressRetried = true; setTimeout(syncExpress, 2000); }
+				});
 		}, 300);
 	}
 
@@ -301,7 +310,14 @@
 	});
 
 	/* След обновяване сесията на сървъра вече е с новия метод/вид: изборът се праща пак. */
-	$(document.body).on('updated_checkout', function () { expressKey = null; init(); apply(); prepareTerms(); });
+	$(document.body).on('update_checkout', function () {
+		expressBusy = true;
+		clearTimeout(expressTimer);
+		clearTimeout(expressBusyTimer);
+		/* Ако обновяването не завърши (мрежа), след 10 сек проверяваме пак, за да не остане бутонът скрит. */
+		expressBusyTimer = setTimeout(function () { expressBusy = false; expressKey = null; syncExpress(); }, 10000);
+	});
+	$(document.body).on('updated_checkout', function () { expressBusy = false; clearTimeout(expressBusyTimer); expressKey = null; init(); apply(); prepareTerms(); });
 	$(document.body).on('change', 'input[name^="shipping_method"]', function () { if (root) apply(); });
 	$(function () { init(); prepareTerms(); });
 })(jQuery);

@@ -29,6 +29,7 @@ final class ExpressCheckout {
 
 	public function register(): void {
 		add_action( 'woocommerce_store_api_checkout_order_processed', [ $this, 'on_store_api_order' ] );
+		add_action( 'woocommerce_cart_emptied', [ $this, 'forget' ] );
 		if ( ! ( new EcontSettings() )->express_guard() ) {
 			return;
 		}
@@ -39,6 +40,16 @@ final class ExpressCheckout {
 		add_filter( 'wcpay_payment_request_is_cart_supported', [ $this, 'cart_supported' ], 20 );
 		add_filter( 'wcpay_express_checkout_js_params', [ $this, 'js_params' ], 20 );
 		add_filter( 'wcpay_payment_fields_js_config', [ $this, 'fields_config' ], 20 );
+	}
+
+	/**
+	 * Изборът се забравя чак когато количката се изпразни (успешна поръчка), а не при създаването на поръчката:
+	 * при отказано плащане клиентът може да опита пак, вкл. с Apple Pay, и изборът трябва да е още там.
+	 */
+	public function forget(): void {
+		if ( function_exists( 'WC' ) && WC()->session ) {
+			WC()->session->set( self::SESSION_KEY, null );
+		}
 	}
 
 	// Продуктова страница и количка: там няма къде да се избере офис/автомат.
@@ -86,8 +97,10 @@ final class ExpressCheckout {
 	// Чекаут: бутонът чака избора.
 
 	/** Клас на body, който крие бутона (CSS), докато изборът не е потвърден от сървъра. */
-	public function body_class( array $classes ): array {
-		if ( function_exists( 'is_checkout' ) && is_checkout() && ! is_order_received_page() && ClassicCheckout::chosen_carrier() && ! self::stored_for_session() ) {
+	public function body_class( $classes ) {
+		// Само на самия чекаут: на „плати поръчката“ няма наш блок и скриптът няма как да покаже бутона обратно.
+		if ( is_array( $classes ) && function_exists( 'is_checkout' ) && is_checkout() && ! is_order_received_page() && ! is_wc_endpoint_url( 'order-pay' )
+			&& ClassicCheckout::chosen_carrier() && ! self::stored_for_session() ) {
 			$classes[] = 'ks-express-wait';
 		}
 		return $classes;
@@ -138,8 +151,7 @@ final class ExpressCheckout {
 		// Браузърът казва кой куриер вижда избран; ако сесията още е с друг (смяната на метода не е стигнала), бутонът чака.
 		$claimed = sanitize_key( wp_unslash( (string) ( $_POST['ks_carrier'] ?? '' ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
 		if ( $claimed !== ( $carrier ? $carrier->id() : '' ) ) {
-			WC()->session->set( self::SESSION_KEY, null );
-			wp_send_json( [ 'ok' => false ] );
+			wp_send_json( [ 'ok' => false ] ); // без запис в сесията: в този момент WooCommerce я обновява
 		}
 		if ( ! $carrier ) {
 			WC()->session->set( self::SESSION_KEY, null );
@@ -187,9 +199,10 @@ final class ExpressCheckout {
 	}
 
 	private function fill_order( \WC_Order $order ): void {
-		$carrier = self::carrier_of_line( $order );
-		if ( ! $carrier || ! OrderMeta::get_delivery( $order )->is_empty() ) {
-			return; // не е наш куриер, или изборът вече е записан (повторен опит за плащане)
+		// Само поръчки, създадени през Store API: „плати поръчката“ за поръчка от формата или от админа не се пипа.
+		$carrier = $order->get_created_via() === 'store-api' ? self::carrier_of_line( $order ) : null;
+		if ( ! $carrier ) {
+			return;
 		}
 		$line   = ShippingSwitch::our_line( $order );
 		$stored = function_exists( 'WC' ) && WC()->session ? WC()->session->get( self::SESSION_KEY ) : null;
@@ -213,11 +226,11 @@ final class ExpressCheckout {
 			if ( $delivery->needs_review() ) {
 				( new ClassicCheckout() )->note_review( $order );
 			}
-			WC()->session->set( self::SESSION_KEY, null );
-			return;
+			return; // изборът остава в сесията до изпразване на количката (повторен опит след отказано плащане)
 		}
 
-		if ( ! $order->get_meta( self::NOTED_META ) ) {
+		// Няма валиден избор. При повторен опит поръчката може вече да го има от предишния: тогава не се пипа.
+		if ( OrderMeta::get_delivery( $order )->is_empty() && ! $order->get_meta( self::NOTED_META ) ) {
 			$order->update_meta_data( self::NOTED_META, 1 );
 			$order->save_meta_data();
 			$order->add_order_note( sprintf( __( 'Поръчката е направена извън формата на чекаута (напр. с бутон Apple Pay / Google Pay) и няма избран офис, автомат или адрес за %s. Уточнете с клиента и го изберете в „Доставка (редактирай)“.', 'kanelov-shipping' ), $carrier->label() ) );
