@@ -269,6 +269,7 @@ final class ClassicCheckout {
 			'saved'       => self::saved_delivery( EcontCarrier::ID )->to_array(),
 			'savedBoxNow' => self::saved_delivery( BoxNowCarrier::ID )->to_array(),
 			'defaultType' => ( new EcontSettings() )->default_type(),
+			'expressGuard' => ( new EcontSettings() )->express_guard(),
 			'pickup'      => ( new EcontSettings() )->hide_address_for_pickup() ? self::PICKUP_METHODS : [],
 		] );
 	}
@@ -346,7 +347,7 @@ final class ClassicCheckout {
 	}
 
 	/** Изборът на клиента за избрания куриер от POST на чекаута. */
-	private static function delivery_for( CarrierInterface $carrier, array $post ): ?DeliveryData {
+	public static function delivery_for( CarrierInterface $carrier, array $post ): ?DeliveryData {
 		if ( $carrier->id() === BoxNowCarrier::ID ) {
 			return BoxNowFormView::from_request( $post );
 		}
@@ -364,22 +365,31 @@ final class ClassicCheckout {
 			return;
 		}
 		$delivery = self::delivery_for( $carrier, $_POST );
+		$errors   = self::posted_errors( $carrier, $delivery, $_POST );
 		// phpcs:enable
-		if ( ! $delivery ) {
-			wc_add_notice( __( 'Изберете как да получите пратката с Еконт: в офис, от Еконтомат или на адрес.', 'kanelov-shipping' ), 'error' );
-			return;
-		}
-		// Включен свободен адрес без текст: ясно съобщение вместо „Изберете населено място“.
-		if ( $carrier->id() === EcontCarrier::ID && $delivery->manual_address === '' && sanitize_text_field( wp_unslash( (string) ( $_POST[ DeliveryFormView::PREFIX . 'manual' ] ?? '' ) ) ) === '1' ) { // phpcs:ignore WordPress.Security.NonceVerification
-			wc_add_notice( __( 'Напишете адреса: улица и номер, хотел или ориентир.', 'kanelov-shipping' ), 'error' );
-			return;
-		}
-		foreach ( $carrier->validate_delivery( $delivery ) as $error ) {
+		foreach ( $errors as $error ) {
 			wc_add_notice( $error, 'error' );
 		}
-		if ( WC()->session ) {
+		if ( $delivery && WC()->session ) {
 			WC()->session->set( 'ks_delivery', $delivery->to_array() );
 		}
+	}
+
+	/**
+	 * Грешките в избора на клиента (празен масив = изборът е пълен). Ползва се при „Поръчване“ и при проверката
+	 * дали бутонът за Apple Pay / Google Pay може да се покаже.
+	 *
+	 * @return string[]
+	 */
+	public static function posted_errors( CarrierInterface $carrier, ?DeliveryData $delivery, array $post ): array {
+		if ( ! $delivery ) {
+			return [ __( 'Изберете как да получите пратката с Еконт: в офис, от Еконтомат или на адрес.', 'kanelov-shipping' ) ];
+		}
+		// Включен свободен адрес без текст: ясно съобщение вместо „Изберете населено място“.
+		if ( $carrier->id() === EcontCarrier::ID && $delivery->manual_address === '' && sanitize_text_field( wp_unslash( (string) ( $post[ DeliveryFormView::PREFIX . 'manual' ] ?? '' ) ) ) === '1' ) {
+			return [ __( 'Напишете адреса: улица и номер, хотел или ориентир.', 'kanelov-shipping' ) ];
+		}
+		return $carrier->validate_delivery( $delivery );
 	}
 
 	public function save_to_order( \WC_Order $order, array $data ): void {
@@ -392,9 +402,21 @@ final class ClassicCheckout {
 			return;
 		}
 
+		self::apply_to_order( $order, $carrier, $delivery );
+
+		if ( $order->get_customer_id() && $delivery->manual_address === '' ) {
+			OrderMeta::set_user_delivery( $order->get_customer_id(), $delivery );
+		}
+		if ( WC()->session ) {
+			WC()->session->set( 'ks_delivery', null );
+			WC()->session->set( ExpressCheckout::SESSION_KEY, null );
+		}
+	}
+
+	/** Записва избора в поръчката и попълва четим адрес в стандартните полета (админ, имейли, фактури). Не записва поръчката. */
+	public static function apply_to_order( \WC_Order $order, CarrierInterface $carrier, DeliveryData $delivery ): void {
 		OrderMeta::set_delivery( $order, $delivery );
 
-		// Четим адрес в стандартните полета, за да се вижда в админа, имейлите и фактурите.
 		$text = $carrier->format_delivery( $delivery );
 		$order->set_shipping_first_name( $order->get_billing_first_name() );
 		$order->set_shipping_last_name( $order->get_billing_last_name() );
@@ -411,13 +433,6 @@ final class ClassicCheckout {
 			$order->set_billing_city( $delivery->city_name );
 			$order->set_billing_postcode( $delivery->post_code );
 			$order->set_billing_country( 'BG' );
-		}
-
-		if ( $order->get_customer_id() && $delivery->manual_address === '' ) {
-			OrderMeta::set_user_delivery( $order->get_customer_id(), $delivery );
-		}
-		if ( WC()->session ) {
-			WC()->session->set( 'ks_delivery', null );
 		}
 	}
 

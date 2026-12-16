@@ -102,7 +102,7 @@
 		this.mounted = KSDeliveryForm.mount(this.el, {
 			rest: c.rest, sync: c.sync, i18n: c.i18n || cfg.i18n, map: c.map, searchAll: !!this.fixedType,
 			getType: function () { return self.getType(); },
-			onChange: function () { self.remember(); self.refreshSteps(); },
+			onChange: function () { self.remember(); self.refreshSteps(); syncExpress(); },
 			/* Свободен адрес: включен в настройките и „до адрес“ е наличен в текущата количка (при init само настройката). */
 			allowManual: function (atInit) { return self.carrier === 'econt' && !!cfg.allowManual && (atInit || !!(options.econt || {}).door); },
 			onManual: function (on) {
@@ -120,6 +120,35 @@
 			$(document.body).trigger('update_checkout');
 		});
 	};
+
+	/* Експресно плащане (Apple Pay / Google Pay на WooPayments): бутонът създава поръчката без формата, затова изборът
+	 * се праща на сървъра при всяка промяна (пази се в сесията), а бутонът се показва едва след потвърждение, че е пълен.
+	 * Без бутон на страницата не се прави нищо. */
+	var expressKey = null, expressOkKey = null, expressTimer = null, expressSeq = 0;
+	function syncExpress() {
+		var wc = window.wc_checkout_params;
+		if (!cfg.expressGuard || !root || !wc || !wc.wc_ajax_url || !document.querySelector('.wcpay-express-checkout-wrapper')) return;
+		var carrier = anyAvailable() ? chosenCarrier() : '', rate = chosenRate(), form = forms[carrier];
+		var data = { security: wc.update_order_review_nonce, ks_carrier: carrier }; /* сървърът отказва, ако сесията му още е с друг куриер */
+		if (form) { var st = form.state(); Object.keys(st).forEach(function (k) { data[form.prefix + k] = st[k]; }); }
+		var key = (rate ? rate.value : '') + '|' + JSON.stringify(data);
+		if (key === expressKey) return;
+		expressKey = key;
+		/* Скрит, докато сървърът не потвърди. Ако нищо не е сменено от последното потвърждение, проверката е тиха (без мигане). */
+		if (carrier && key !== expressOkKey) document.body.classList.add('ks-express-wait');
+		var seq = ++expressSeq;
+		clearTimeout(expressTimer);
+		expressTimer = setTimeout(function () {
+			$.post(wc.wc_ajax_url.toString().replace('%%endpoint%%', 'ks_remember_delivery'), data)
+				.done(function (r) {
+					if (seq !== expressSeq) return;
+					var ok = !!(r && r.ok);
+					expressOkKey = ok ? key : null;
+					document.body.classList.toggle('ks-express-wait', !ok);
+				})
+				.fail(function () { if (seq === expressSeq) expressKey = null; });
+		}, 300);
+	}
 
 	var HIDDEN = ['billing_company', 'billing_country', 'billing_address_1', 'billing_address_2', 'billing_city', 'billing_state', 'billing_postcode'];
 	var requiredMemo = {};
@@ -177,7 +206,7 @@
 		}
 	}
 
-	function apply() {
+	function applyDelivery() {
 		var available = anyAvailable();
 		var carrier = available ? chosenCarrier() : '';
 		var noAddress = !!carrier || pickupChosen();
@@ -197,6 +226,8 @@
 		}
 		form.refreshSteps();
 	}
+	/* След всяко опресняване на блока: и когато не е избран наш куриер (взимане на място), за да се покаже бутонът. */
+	function apply() { applyDelivery(); syncExpress(); }
 
 	function init() {
 		root = document.getElementById('ks-delivery');
@@ -269,7 +300,8 @@
 		}, 80);
 	});
 
-	$(document.body).on('updated_checkout', function () { init(); apply(); prepareTerms(); });
+	/* След обновяване сесията на сървъра вече е с новия метод/вид: изборът се праща пак. */
+	$(document.body).on('updated_checkout', function () { expressKey = null; init(); apply(); prepareTerms(); });
 	$(document.body).on('change', 'input[name^="shipping_method"]', function () { if (root) apply(); });
 	$(function () { init(); prepareTerms(); });
 })(jQuery);

@@ -1,6 +1,7 @@
 <?php
 namespace Kanelov\Shipping\Admin;
 
+use Kanelov\Shipping\Checkout\ExpressCheckout;
 use Kanelov\Shipping\Order\OrderMeta;
 use Kanelov\Shipping\Plugin;
 
@@ -81,6 +82,16 @@ final class OrdersList {
 		}
 		$delivery = OrderMeta::get_delivery( $order );
 		if ( $delivery->is_empty() ) {
+			// Наш куриер, но без избран офис/автомат (поръчка с бутон Apple Pay / Google Pay): да не остане незабелязана.
+			if ( ExpressCheckout::is_missing_delivery( $order ) ) {
+				printf(
+					'<span class="ks-col-shipment"><a class="ks-review-badge" href="%s" title="%s">%s</a></span>',
+					esc_url( $order->get_edit_order_url() ),
+					esc_attr__( 'Поръчката е с Еконт или Box Now, но клиентът не е избрал офис, автомат или адрес. Отворете я и го изберете в „Доставка (редактирай)“.', 'kanelov-shipping' ),
+					esc_html__( 'Липсва офис/автомат', 'kanelov-shipping' )
+				);
+				return;
+			}
 			echo '<span class="ks-col-shipment">–</span>';
 			return;
 		}

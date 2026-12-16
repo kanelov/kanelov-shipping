@@ -14,6 +14,7 @@ use Kanelov\Shipping\Carrier\Econt\EcontCarrier;
 use Kanelov\Shipping\Carrier\Econt\EcontNomenclature;
 use Kanelov\Shipping\Carrier\Econt\EcontShippingMethod;
 use Kanelov\Shipping\Checkout\ClassicCheckout;
+use Kanelov\Shipping\Checkout\ExpressCheckout;
 use Kanelov\Shipping\Order\TrackingLink;
 use Kanelov\Shipping\Rest\BoxNowSearchController;
 use Kanelov\Shipping\Rest\EcontSearchController;
@@ -60,6 +61,7 @@ final class Plugin {
 		( new BoxNowSearchController() )->register();
 		$boxnow->register();
 		( new ClassicCheckout() )->register();
+		( new ExpressCheckout() )->register();
 		( new TrackingLink() )->register();
 
 		if ( is_admin() ) {

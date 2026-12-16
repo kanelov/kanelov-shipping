@@ -151,6 +151,11 @@ final class EcontSettings {
 		return $this->bool( 'allow_manual_address', true );
 	}
 
+	/** Apple Pay / Google Pay: бутонът само в чекаута и след избран офис/автомат (иначе поръчката идва без избор). */
+	public function express_guard(): bool {
+		return $this->bool( 'express_guard', true );
+	}
+
 	public function delivery_time(): string {
 		return (string) $this->get( 'delivery_time', __( '1 работен ден', 'kanelov-shipping' ) );
 	}

@@ -229,6 +229,13 @@ final class EcontShippingMethod extends \WC_Shipping_Method {
 				'default'     => 'yes',
 				'description' => __( 'Връзката се показва само когато търсенето не намери нищо. Такава поръчка няма товарителница, докато не изберете населено място и улица от Еконт в поръчката. Същото важи за курорт без номер на улица (хотелът е в бележката).', 'kanelov-shipping' ),
 			],
+			'express_guard' => [
+				'title'       => __( 'Apple Pay / Google Pay', 'kanelov-shipping' ),
+				'type'        => 'checkbox',
+				'label'       => __( 'Бутонът за експресно плащане (WooPayments) се показва само в чекаута и след избран офис, автомат или адрес', 'kanelov-shipping' ),
+				'default'     => 'yes',
+				'description' => __( 'Бутонът създава поръчката без формата на чекаута, затова на продуктовата страница и в количката се изключва, а в чекаута чака избора на клиента. Важи и за Box Now. Ако го изключите, поръчка без избор получава знак „Липсва офис/автомат“ в списъка.', 'kanelov-shipping' ),
+			],
 			'hide_address_for_pickup' => [
 				'title'       => __( 'Взимане на място', 'kanelov-shipping' ),
 				'type'        => 'checkbox',

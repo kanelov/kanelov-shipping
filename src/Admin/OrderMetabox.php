@@ -51,6 +51,15 @@ final class OrderMetabox {
 	/** Куриерът на поръчката (по избраната доставка); Еконт, ако поръчката няма наша доставка. */
 	public static function carrier_of( \WC_Order $order ): CarrierInterface {
 		$id = OrderMeta::get_delivery( $order )->carrier;
+		if ( $id === '' ) {
+			// Няма записан избор (напр. поръчка с бутон Apple Pay): куриерът е този от реда за доставка.
+			$line = ShippingSwitch::our_line( $order );
+			foreach ( $line ? Plugin::instance()->carriers()->all() : [] as $carrier ) {
+				if ( $carrier->method_id() === $line->get_method_id() ) {
+					return $carrier;
+				}
+			}
+		}
 		return Plugin::instance()->carriers()->get( $id ) ?? Plugin::instance()->carriers()->get( EcontCarrier::ID );
 	}
 
@@ -225,6 +234,9 @@ final class OrderMetabox {
 		$empty    = $view->id() === BoxNowCarrier::ID ? $delivery->office_code === '' : $delivery->is_empty();
 		$carriers = Plugin::instance()->carriers()->all();
 		?>
+		<?php if ( $same && ! $locked && \Kanelov\Shipping\Checkout\ExpressCheckout::is_missing_delivery( $order ) ) : ?>
+			<div class="notice notice-warning inline ks-review"><p><strong><?php esc_html_e( 'Липсва офис, автомат или адрес.', 'kanelov-shipping' ); ?></strong> <?php echo esc_html( sprintf( __( 'Поръчката е с %s, но клиентът не е избрал къде да я получи (напр. платил е с бутон Apple Pay / Google Pay). Уточнете с него и го изберете по-долу.', 'kanelov-shipping' ), $current->label() ) ); ?></p></div>
+		<?php endif; ?>
 		<details class="ks-delivery-edit" <?php echo ( $empty || ! $same || $this->keep_open || ( $same && $saved->needs_review() ) ) ? 'open' : ''; ?>>
 			<summary>
 				<strong><?php esc_html_e( 'Доставка:', 'kanelov-shipping' ); ?></strong>
