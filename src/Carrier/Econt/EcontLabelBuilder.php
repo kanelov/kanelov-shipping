@@ -116,9 +116,12 @@ final class EcontLabelBuilder {
 
 		// Кой плаща доставката. Получателят плаща на куриера само ако има конкретна сума > 0;
 		// метод без сума означава за Еконт „получателят плаща цялата услуга“.
-		$receiver_amount = ! empty( $opt['receiver_pays_shipping'] ) && isset( $opt['receiver_amount'] ) && is_numeric( $opt['receiver_amount'] )
+		$shipping_part = ! empty( $opt['receiver_pays_shipping'] ) && isset( $opt['receiver_amount'] ) && is_numeric( $opt['receiver_amount'] )
 			? round( (float) $opt['receiver_amount'], 2 )
 			: 0.0;
+		// Само при наложен платеж: поръчка, платена предварително (карта, банков превод), вече включва доставката
+		// и куриерът не събира нищо от получателя.
+		$receiver_amount = ! empty( $in['is_cod'] ) ? $shipping_part : 0.0;
 
 		// Услуги.
 		$services = [];
@@ -137,7 +140,7 @@ final class EcontLabelBuilder {
 			}
 		}
 		// Обявена стойност: само стоката (без доставката, която получателят плаща на куриера).
-		$declared = ! empty( $opt['declared_value'] ) ? round( (float) $opt['declared_value'] - $receiver_amount, 2 ) : 0.0;
+		$declared = ! empty( $opt['declared_value'] ) ? round( (float) $opt['declared_value'] - $shipping_part, 2 ) : 0.0;
 		if ( $declared > 0 && $delivery->type !== DeliveryData::TYPE_LOCKER ) {
 			$services['declaredValueAmount']   = $declared;
 			$services['declaredValueCurrency'] = $currency;

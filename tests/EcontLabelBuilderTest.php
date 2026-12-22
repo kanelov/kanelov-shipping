@@ -146,6 +146,21 @@ final class EcontLabelBuilderTest extends TestCase {
 		$this->assertSame( 'credit', $label['paymentSenderMethod'] );
 	}
 
+	public function test_prepaid_order_collects_nothing_from_the_receiver(): void {
+		// Платена с карта: доставката вече е платена в поръчката, куриерът не я събира втори път.
+		$label = ( new EcontLabelBuilder() )->build( $this->base_input( [
+			'is_cod'  => false,
+			'options' => [ 'receiver_pays_shipping' => true, 'receiver_amount' => 2.5, 'declared_value' => 111.5, 'packing_list' => true ],
+		] ) );
+		$this->assertArrayNotHasKey( 'paymentReceiverMethod', $label );
+		$this->assertArrayNotHasKey( 'paymentReceiverAmount', $label );
+		$this->assertArrayNotHasKey( 'cdAmount', $label['services'] ?? [] );
+		$this->assertArrayNotHasKey( 'cdType', $label['services'] ?? [] );
+		// Обявената стойност остава само стоката, както при наложен платеж.
+		$this->assertSame( 109.0, $label['services']['declaredValueAmount'] );
+		$this->assertContains( $label['paymentSenderMethod'], [ 'cash', 'credit', 'bonus', 'voucher' ] );
+	}
+
 	public function test_free_shipping_with_receiver_pays_option_sends_no_receiver_method(): void {
 		$label = ( new EcontLabelBuilder() )->build( $this->base_input( [ 'options' => [ 'receiver_pays_shipping' => true, 'receiver_amount' => 0 ] ] ) );
 		$this->assertArrayNotHasKey( 'paymentReceiverMethod', $label );
